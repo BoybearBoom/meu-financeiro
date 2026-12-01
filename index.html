@@ -316,7 +316,7 @@ function saveNotifEmail(e){localStorage.setItem('fpro_notif_email',e);}
 async function syncToCloud(){
   if(!currentUser)return;
   try{
-    await setDoc(doc(db,'users',currentUser.uid),{data:JSON.stringify(getData()),updatedAt:new Date().toISOString(),displayName:currentUser.displayName||'',notifEmail:getNotifEmail()});
+    await setDoc(doc(db,'users',currentUser.uid),{data:JSON.stringify(getData()),updatedAt:new Date().toISOString(),displayName:currentUser.displayName||'',notifEmail:getNotifEmail(),cartoes:JSON.stringify(getCartoes())});
     setSyncDot('green');
   }catch{setSyncDot('red');}
 }
@@ -358,6 +358,16 @@ async function loadFromCloud(){
     const snap=await getDoc(doc(db,'users',currentUser.uid));
     if(snap.exists()){
       if(snap.data().notifEmail)saveNotifEmail(snap.data().notifEmail);
+      // Restaura cartões da nuvem se este aparelho não tiver nenhum
+      if(snap.data().cartoes&&!getCartoes().length){
+        try{
+          const cc=JSON.parse(snap.data().cartoes);
+          if(Array.isArray(cc)&&cc.length){
+            localStorage.setItem('fpro_cartoes',JSON.stringify(cc));
+            await idbSet('fpro_cartoes',cc);
+          }
+        }catch(e){}
+      }
       if(snap.data().data){
         const cd=JSON.parse(snap.data().data),ld=getData();
         if(cd.length>=ld.length){
