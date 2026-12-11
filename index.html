@@ -2762,16 +2762,17 @@ const FX=(()=>{
  Q.p=function(s){
   s=String(s==null?'':s).replace(/[R$\s%]/g,'');if(!s)return null;
   let neg=false;if(s[0]==='-'){neg=true;s=s.slice(1)}
-  if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
-  const dec=Math.max(s.lastIndexOf(','),s.lastIndexOf('.'));
-  let ip=s,fp='';if(dec>=0){ip=s.slice(0,dec);fp=s.slice(dec+1)}
-  ip=ip.replace(/[.,]/g,'');
-  if(!/^\d*$/.test(ip)||!/^\d*$/.test(fp)||(ip===''&&fp===''))return null;
+  let ip,fp='';
+  if(/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)){const m=s.split(',');ip=m[0].replace(/\./g,'');fp=m[1]||''}
+  else if(/^\d*[.,]?\d*$/.test(s)){const m=s.split(/[.,]/);ip=m[0];fp=m[1]||''}
+  else return null;
+  if(ip===''&&fp==='')return null;
   const q=new Q(BigInt((ip||'0')+fp),10n**BigInt(fp.length));return neg?q.neg():q};
  const Q0=new Q(0n),Q1=new Q(1n),Q100=new Q(100n);
  const grp=s=>s.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
  function fixS(q,k){const neg=q.n<0n,a=neg?-q.n:q.n,m=10n**BigInt(k),v=(a*m*2n+q.d)/(q.d*2n);const s=v.toString().padStart(k+1,'0');return (neg&&v!==0n?'-':'')+grp(s.slice(0,s.length-k))+(k?','+s.slice(s.length-k):'')}
  function exactS(q,max=10,g=true){const neg=q.n<0n,a=neg?-q.n:q.n,t=a*10n**BigInt(max),v=t/q.d,ok=t%q.d===0n;const s=v.toString().padStart(max+1,'0'),ip=s.slice(0,s.length-max),fp=s.slice(s.length-max).replace(/0+$/,'');return (neg&&v!==0n?'-':'')+(g?grp(ip):ip)+(fp?','+fp:'')+(ok?'':'…')}
+ function roundS(q,max=10){const neg=q.n<0n,a=neg?-q.n:q.n,m=10n**BigInt(max),v=(a*m*2n+q.d)/(q.d*2n);const s=v.toString().padStart(max+1,'0'),ip=s.slice(0,s.length-max),fp=s.slice(s.length-max).replace(/0+$/,'');return{s:(neg&&v!==0n?'-':'')+ip+(fp?','+fp:''),exact:(a*m)%q.d===0n}}
  const money=q=>(q.n<0n?'-':'')+'R$ '+fixS(q.n<0n?q.neg():q,2);
  function calcExpr(ex){
   const t=[];let i=0;
@@ -2796,10 +2797,10 @@ const FX=(()=>{
  const fPctOf=(a,b)=>a.div(b).mul(Q100);
  function fJuros(P,i,n,tipo){if(n.n<0n)throw new Error('n');if(tipo==='simp')return P.mul(Q1.add(i.mul(n)));if(!n.isInt()||n.n>600n)throw new Error('n');return P.mul(Q1.add(i).pow(Number(n.n)))}
  function fParc(T,n,i){if(i.n===0n)return T.div(n);const f=Q1.add(i).pow(Number(n.n));return T.mul(i).mul(f).div(f.sub(Q1))}
- return{esc,Q,Q0,Q100,fixS,exactS,money,calcExpr,fDesc,fPct,fPctOf,fJuros,fParc};
+ return{esc,Q,Q0,Q100,fixS,exactS,roundS,money,calcExpr,fDesc,fPct,fPctOf,fJuros,fParc};
 })();
 /*ENDFX*/
-const {esc,Q,Q0,Q100,fixS,exactS,money,calcExpr,fDesc,fPct,fPctOf,fJuros,fParc}=FX;
+const {esc,Q,Q0,Q100,fixS,exactS,roundS,money,calcExpr,fDesc,fPct,fPctOf,fJuros,fParc}=FX;
 const gid=id=>document.getElementById(id);
 function todayLocal(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function calStat(m,d,i,ds,t){const st=i.pago?'g':(ds<t?'l':'p');const rk={g:1,p:2,l:3};if(!m[d]||rk[st]>rk[m[d]])m[d]=st}
@@ -2862,7 +2863,7 @@ window.cxCalc=function(){
      for(let k=1;k<=L;k++)rows+=`<div class="xrw"><span>${u} ${k}</span><b>${money(fJuros(P,i,new Q(BigInt(k)),cxJt))}</b></div>`;
      h+=`<div class="xrs">${rows}${N>12?`<div class="xrw"><span>… até o ${u.toLowerCase()} ${N}</span><b>${money(M)}</b></div>`:''}</div>`}
     cxLast={e:`Juros ${cxJt==='comp'?'compostos':'simples'}: ${money(P)} a ${exactS(r,4)}% por ${cxJu} × ${exactS(n,4)}`,r:money(M)}}}
-  else if(cxMode==='parc'){const T=Q.p(CXF.q1),n=Q.p(CXF.q2),r=Q.p(CXF.q3)||Q0;
+  else if(cxMode==='parc'){const T=Q.p(CXF.q1),n=Q.p(CXF.q2),r=CXF.q3.trim()===''?Q0:Q.p(CXF.q3);if(!r)throw new Error('x');
    if(T&&n){if(!n.isInt()||n.n<1n||n.n>600n)throw new Error('n');
     const N=Number(n.n),pm=fParc(T,n,r.div(Q100)),tot=pm.mul(n);
     h=cxMres('Valor da parcela',pm,1)+cxMres('Total pago',tot);
@@ -2876,23 +2877,26 @@ window.cxCalc=function(){
 window.cxSave=function(){if(!cxLast){showToast('Nada para guardar','#2563eb');return}cxPush(cxLast.e,cxLast.r);showToast('Guardado no histórico ☁️','#16a34a')}
 window.cxKey=function(k){
  cxCloseH();
- if(k==='C'){cxEx='';cxHs='';cxFresh=false}
- else if(k==='⌫'){if(cxFresh){cxEx='';cxHs='';cxFresh=false}else cxEx=cxEx.slice(0,-1)}
- else if(k==='='){
-  if(!cxEx||cxEx==='Erro'||OPS.includes(cxEx.slice(-1)))return;
-  try{const q=calcExpr(cxEx),dsp=exactS(q,10,false),tr=dsp.endsWith('…'),rs=dsp.replace('…','');cxPush(cxEx,rs);cxHs=cxEx+(tr?' ≈':' =');cxEx=rs}catch(e){cxHs='';cxEx='Erro'}
-  cxFresh=true}
- else{
-  const op=OPS.includes(k);
-  if(cxEx==='Erro'){cxEx='';cxFresh=false}
-  if(cxFresh){if(!op&&k!=='%'){cxEx='';cxHs=''}cxFresh=false}
-  if(k==='%'&&!/[\d,]$/.test(cxEx))return;
-  if(k===','&&cxEx.split(/[÷×−+]/).pop().includes(','))return;
-  if(/%$/.test(cxEx)&&!op&&k!=='%')return;
-  if(op){if(!cxEx)return;if(OPS.includes(cxEx.slice(-1)))cxEx=cxEx.slice(0,-1)}
-  if(k===','&&(!cxEx||OPS.includes(cxEx.slice(-1))))cxEx+='0';
-  cxEx+=k}
- gid('cxDisp').textContent=cxEx||'0';gid('cxHs').textContent=cxHs;
+ const upd=()=>{gid('cxDisp').textContent=cxEx||'0';gid('cxHs').textContent=cxHs};
+ const open=()=>/[÷×−+\-]$/.test(cxEx);
+ if(k==='C'){cxEx='';cxHs='';cxFresh=false;upd();return}
+ if(k==='⌫'){if(cxFresh||cxEx==='Erro'){cxEx='';cxHs='';cxFresh=false}else cxEx=cxEx.slice(0,-1);upd();return}
+ if(k==='='){
+  if(!cxEx||cxEx==='Erro'||open())return;
+  try{const q=calcExpr(cxEx),r=roundS(q,10);cxPush(cxEx,r.s);cxHs=cxEx+(r.exact?' =':' ≈');cxEx=r.s}catch(e){cxHs='';cxEx='Erro'}
+  cxFresh=true;upd();return}
+ const op=OPS.includes(k);
+ if(cxEx==='Erro'){cxEx='';cxFresh=false}
+ if(cxFresh){if(!op&&k!=='%'){cxEx='';cxHs=''}cxFresh=false}
+ const last=cxEx.slice(-1);
+ if(k==='−'&&(!cxEx||last==='×'||last==='÷')){cxEx+='-';upd();return}
+ if(op&&last==='-')return;
+ if(k==='%'&&!/[\d,]$/.test(cxEx))return;
+ if(k===','&&cxEx.split(/[÷×−+]/).pop().includes(','))return;
+ if(/%$/.test(cxEx)&&!op&&k!=='%')return;
+ if(op){if(!cxEx)return;if(OPS.includes(last))cxEx=cxEx.slice(0,-1)}
+ if(k===','&&(!cxEx||/[÷×−+\-]$/.test(cxEx)))cxEx+='0';
+ cxEx+=k;upd();
 }
 gid('cxKeys').innerHTML=['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0',',','='].map(k=>`<button class="${'÷×−+%'.includes(k)||k==='⌫'||k==='C'?'op':''}${k==='='?' eq':''}${k==='0'?' z':''}" onclick="cxKey('${k}')">${k}</button>`).join('');
 
