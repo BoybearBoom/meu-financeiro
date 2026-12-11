@@ -92,6 +92,7 @@ function getMonthItems(){const k=`${curYear}-${String(curMonth+1).padStart(2,'0'
 function getFilteredItems(){
   let items=getMonthItems();
   if(activeFilter==='pending'){items=items.filter(i=>!i.pago);}
+  else if(activeFilter==='paid'){items=items.filter(i=>i.pago);}
   else if(activeFilter!=='all'){items=items.filter(i=>i.categoria===activeFilter);}
   // Filtro de banco (só quando categoria Cartão está ativa)
   if(activeFilter==='Cartão'&&activeBankFilter!=='all'){
@@ -332,7 +333,10 @@ async function savePrefsToCloud(){
       appName:getAppName(),
       notifs:localStorage.getItem('fpro_notifs')||'0',
       faturaAviso:localStorage.getItem('fpro_fatura_aviso')||'3',
-      vencPadrao:localStorage.getItem('fpro_venc_padrao')||''
+      vencPadrao:localStorage.getItem('fpro_venc_padrao')||'',
+      tileOrder:localStorage.getItem('fpro_tile_order')||'',
+      tileHidden:localStorage.getItem('fpro_tile_hidden')||'',
+      startScreen:localStorage.getItem('fpro_start')||'home'
     });
   }catch(e){console.log('Prefs save error:',e);}
 }
@@ -350,6 +354,10 @@ async function loadPrefsFromCloud(){
     if(p.faturaAviso)localStorage.setItem('fpro_fatura_aviso',p.faturaAviso);
     if(p.vencPadrao)localStorage.setItem('fpro_venc_padrao',p.vencPadrao);
     else localStorage.removeItem('fpro_venc_padrao');
+    if(p.tileOrder)localStorage.setItem('fpro_tile_order',p.tileOrder);
+    if(p.tileHidden)localStorage.setItem('fpro_tile_hidden',p.tileHidden);
+    if(p.startScreen)localStorage.setItem('fpro_start',p.startScreen);
+    if(typeof renderHome==='function')renderHome();
   }catch(e){console.log('Prefs load error:',e);}
 }
 async function loadFromCloud(){
@@ -671,7 +679,7 @@ function updateMenu(){
     pbsStatus.textContent=`Último sync: ${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`;
   }
 }
-window.openSettingsModal=function(){
+window.openSettingsModal=function(){renderStartSeg();
   const vl=document.getElementById('buildVersionLabel');
   if(vl)vl.textContent=BUILD_VERSION;
   document.getElementById('settingsOverlay').style.display='flex';lockBody();
@@ -696,7 +704,7 @@ window.openPersonalizacaoModal=function(){
     if(barBtn)barBtn.style.borderColor=nm==='bar'?'rgba(37,99,235,0.8)':'rgba(148,163,184,0.15)';
     if(fabBtn)fabBtn.style.borderColor=nm==='fab'?'rgba(37,99,235,0.8)':'rgba(148,163,184,0.15)';
   },50);
-  document.getElementById('personalizacaoOverlay').style.display='flex';lockBody();
+  document.getElementById('personalizacaoOverlay').style.display='flex';lockBody();renderHomeCfg();
 }
 window.closePersonalizacaoModal=function(){document.getElementById('personalizacaoOverlay').style.display='none';unlockBody();}
 window.closePersonalizacaoOutside=function(e){if(e.target===document.getElementById('personalizacaoOverlay'))window.closePersonalizacaoModal();}
@@ -790,7 +798,7 @@ onAuthStateChanged(auth,user=>{
   if(user){
     dismissSplash();
     document.getElementById('authScreen').style.display='none';
-    document.getElementById('mainApp').style.display='block';
+    showScreen(localStorage.getItem('fpro_start')==='trans'?'trans':'home');
     document.getElementById('userDisplayName').textContent=user.displayName||user.email.split('@')[0];
     loadNotifSetting();
     loadPrefsFromCloud().catch(()=>{});
@@ -812,7 +820,7 @@ onAuthStateChanged(auth,user=>{
   }else{
     dismissSplash();
     document.getElementById('authScreen').style.display='flex';
-    document.getElementById('mainApp').style.display='none';
+    document.getElementById('mainApp').style.display='none';document.getElementById('homeScreen').style.display='none';
   }
 });
 
@@ -935,7 +943,7 @@ function render(){
   const allItems=getMonthItems();
   const items=getFilteredItems();
   // Cards refletem o filtro ativo (exceto "pendentes" que é estado, não categoria)
-  const cardItems=(activeFilter==='all'||activeFilter==='pending')?allItems:items;
+  const cardItems=(activeFilter==='all'||activeFilter==='pending'||activeFilter==='paid')?allItems:items;
   const total=cardItems.reduce((s,i)=>s+parseFloat(i.valor),0);
   const paidTotal=cardItems.filter(i=>i.pago).reduce((s,i)=>s+parseFloat(i.valor),0);
   const pendingTotal=cardItems.filter(i=>!i.pago).reduce((s,i)=>s+parseFloat(i.valor),0);
@@ -2613,19 +2621,105 @@ window.previewNavMode=function(m){
   if(barBtn)barBtn.style.borderColor=m==='bar'?'rgba(37,99,235,0.8)':'rgba(148,163,184,0.15)';
   if(fabBtn)fabBtn.style.borderColor=m==='fab'?'rgba(37,99,235,0.8)':'rgba(148,163,184,0.15)';
 }
-window.bnavSelect=function(tab){
-  document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('active'));
-  const el=document.getElementById('bnav-'+tab);
-  if(el)el.classList.add('active');
-  // volta para transações após fechar modal (exceto transações)
-  if(tab!=='transactions'){
-    setTimeout(()=>{
-      document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('active'));
-      const t=document.getElementById('bnav-transactions');
-      if(t)t.classList.add('active');
-    },400);
-  }
+window.bnavSelect=function(tab){document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('active'));const el=document.getElementById('bnav-'+tab);if(el)el.classList.add('active');}
+
+// ═══ INÍCIO / NAVEGAÇÃO ═══
+const IC={user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',rec:'<path d="M12 3v18M16 7.5c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 2.8 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3"/>',pago:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',pend:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',sl:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',chart:'<path d="M5 20V11M12 20V4M19 20v-6"/>',calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',note:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>'};
+const icSvg=(n,s=26)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+const sumV=L=>L.reduce((a,i)=>a+parseFloat(i.valor||0),0);
+const TILE_DEF=[
+ {id:'perfil',l:'Perfil',i:'user',fixed:1,ready:1,act:()=>window.openProfileModal()},
+ {id:'trans',l:'Transações',i:'list',fixed:1,ready:1,act:()=>{setFilter('all');showScreen('trans')},sub:()=>getMonthItems().length+' lançamentos'},
+ {id:'cal',l:'Calendário',i:'cal',ready:1,act:()=>window.openCalendario()},
+ {id:'receber',l:'A Receber',i:'rec',ready:1,act:()=>window.openAReceberModal()},
+ {id:'pago',l:'Pagas',i:'pago',ready:1,act:()=>openFiltered('paid'),sub:()=>getMonthItems().filter(i=>i.pago).length+' pagas'},
+ {id:'pend',l:'Pendentes',i:'pend',ready:1,act:()=>openFiltered('pending'),sub:()=>fmt(sumV(getMonthItems().filter(i=>!i.pago)))},
+ {id:'fatura',l:'Fatura',i:'card',ready:1,act:()=>openFiltered('Cartão'),sub:()=>fmt(sumV(getMonthItems().filter(i=>!i.pago&&i.categoria==='Cartão')))},
+ {id:'rel',l:'Relatório',i:'chart',ready:0},{id:'calc',l:'Calculadora',i:'calc',ready:0},{id:'notas',l:'Anotações',i:'note',ready:0},
+ {id:'conf',l:'Configurações',i:'sl',fixed:1,ready:1,act:()=>window.openSettingsModal()}];
+const jget=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'');return Array.isArray(v)?v:d}catch{return d}};
+function getTileOrder(){
+ const ids=TILE_DEF.map(t=>t.id),saved=jget('fpro_tile_order',[]).filter(x=>ids.includes(x));
+ ids.forEach((id,k)=>{if(!saved.includes(id)){let p=-1;for(let j=k-1;j>=0;j--){const q=saved.indexOf(ids[j]);if(q>=0){p=q;break}}saved.splice(p+1,0,id)}});
+ return saved}
+const getTileHidden=()=>jget('fpro_tile_hidden',[]);
+let curScreen='home';
+function renderHome(){
+  const hd=document.getElementById('headerDate'),un=document.getElementById('userDisplayName');
+  if(hd)document.getElementById('homeDate').textContent=hd.textContent;
+  if(un)document.getElementById('homeUser').textContent=un.textContent;
+  const cs=document.getElementById('cardSaldo'),cp=document.getElementById('cardPending');
+  if(cs)document.getElementById('homePagas').textContent=cs.textContent;
+  if(cp)document.getElementById('homePend').textContent=cp.textContent;
+  const hid=getTileHidden();
+  document.getElementById('homeTiles').innerHTML=getTileOrder().map(id=>TILE_DEF.find(t=>t.id===id)).filter(t=>t&&t.ready&&!hid.includes(t.id)).map(t=>`<button class="tile" id="tile-${t.id}" onclick="tileTap('${t.id}')"><div class="ti">${icSvg(t.i)}</div><b>${t.l}</b><small>${t.sub?t.sub():''}</small></button>`).join('');
 }
+window.tileTap=function(id){
+  const el=document.getElementById('tile-'+id);if(el)el.classList.add('hit');
+  setTimeout(()=>{const t=TILE_DEF.find(x=>x.id===id);if(t&&t.act)t.act();const e2=document.getElementById('tile-'+id);if(e2)e2.classList.remove('hit')},150);
+};
+function openFiltered(f){setFilter(f);showScreen('trans')}
+function showScreen(n){
+  const prev=curScreen;curScreen=n;
+  const h=document.getElementById('homeScreen'),m=document.getElementById('mainApp');
+  if(n==='home'){if(activeFilter!=='all')setFilter('all');render();h.style.display='block';m.style.display='none';renderHome();anim(h,'scr-inL')}
+  else{h.style.display='none';m.style.display='block';render();anim(m,'scr-in')}
+  window.scrollTo(0,0);updateNavActive();syncGuard();
+}
+function anim(el,c){el.classList.remove('scr-in','scr-inL');void el.offsetWidth;el.classList.add(c)}
+window.goHome=function(){closeAllOverlays();if(curScreen!=='home')showScreen('home');updateNavActive();}
+window.addFromNav=function(){if(curScreen!=='trans'){showScreen('trans')}window.openModal();}
+window.toggleMais=function(){const o=document.getElementById('menuOverlay');if(o.style.display==='flex')window.closeMenu();else window.openMenu();}
+function updateNavActive(){
+  const menu=document.getElementById('menuOverlay')&&document.getElementById('menuOverlay').style.display==='flex';
+  const home=document.getElementById('bnav-home'),mn=document.getElementById('bnav-menu');
+  if(home)home.classList.toggle('active',!menu&&curScreen==='home'&&!anyOverlayOpen());
+  if(mn)mn.classList.toggle('active',!!menu);
+}
+// ── Personalizar tela inicial ──
+window.renderHomeCfg=function(){
+  const el=document.getElementById('homeCfg');if(!el)return;
+  const ord=getTileOrder().filter(id=>{const t=TILE_DEF.find(x=>x.id===id);return t&&t.ready}),hid=getTileHidden();
+  el.innerHTML=ord.map((id,i)=>{const t=TILE_DEF.find(x=>x.id===id);return `<div class="hrow"><b>${t.l}</b><button class="ar" onclick="moveTile('${id}',-1)" ${i===0?'disabled':''}>▲</button><button class="ar" onclick="moveTile('${id}',1)" ${i===ord.length-1?'disabled':''}>▼</button>${t.fixed?'<span style="font-size:11px;color:#64748b;width:44px;text-align:center">Fixo</span>':`<button class="hsw${hid.includes(id)?'':' on'}" onclick="toggleTile('${id}')"><i></i></button>`}</div>`}).join('');
+};
+window.moveTile=function(id,d){
+  const all=getTileOrder(),vis=all.filter(x=>{const t=TILE_DEF.find(y=>y.id===x);return t&&t.ready});
+  const i=vis.indexOf(id),j=i+d;if(j<0||j>=vis.length)return;
+  const a=all.indexOf(vis[i]),b=all.indexOf(vis[j]);[all[a],all[b]]=[all[b],all[a]];
+  localStorage.setItem('fpro_tile_order',JSON.stringify(all));renderHomeCfg();renderHome();savePrefsToCloud();showToast('Ordem salva ☁️','#16a34a');
+};
+window.toggleTile=function(id){
+  const h=getTileHidden(),n=h.includes(id)?h.filter(x=>x!==id):[...h,id];
+  localStorage.setItem('fpro_tile_hidden',JSON.stringify(n));renderHomeCfg();renderHome();savePrefsToCloud();
+};
+window.renderStartSeg=function(){const s=localStorage.getItem('fpro_start')==='trans'?'trans':'home';document.getElementById('startHome').classList.toggle('on',s==='home');document.getElementById('startTrans').classList.toggle('on',s==='trans')};
+window.setStart=function(k){localStorage.setItem('fpro_start',k);renderStartSeg();savePrefsToCloud();showToast(k==='home'?'O app abrirá na tela inicial ☁️':'O app abrirá em Transações ☁️','#16a34a')};
+// ── Botão voltar do Android: navega dentro do app ──
+const OV=[['modalOverlay','closeModal'],['detailOverlay','closeDetail'],['dueAlertsOverlay','closeDueAlerts'],['cartoesOverlay','closeCartoesModal'],['profileOverlay','closeProfileModal'],['personalizacaoOverlay','closePersonalizacaoModal'],['settingsOverlay','closeSettingsModal'],['arOverlay','closeAReceberModal'],['calendarioOverlay','closeCalendario'],['menuOverlay','closeMenu']];
+const openedAt={};let guard=false,ignorePop=0;
+const ovOpen=id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).display!=='none'};
+function anyOverlayOpen(){return OV.some(([id])=>ovOpen(id))}
+function closeAllOverlays(){OV.forEach(([id,fn])=>{if(ovOpen(id)&&typeof window[fn]==='function')window[fn]()})}
+function closeTopOverlay(){
+  const open=OV.filter(([id])=>ovOpen(id)).sort((a,b)=>(openedAt[b[0]]||0)-(openedAt[a[0]]||0));
+  if(!open.length)return false;const fn=window[open[0][1]];if(typeof fn==='function'){fn();return true}return false;
+}
+function needGuard(){return curScreen!=='home'||anyOverlayOpen()}
+function syncGuard(){
+  const need=needGuard();
+  if(need&&!guard){history.pushState({fp:1},'');guard=true}
+  else if(!need&&guard){guard=false;ignorePop++;history.back()}
+}
+window.addEventListener('popstate',()=>{
+  if(ignorePop>0){ignorePop--;return}
+  guard=false;
+  if(!closeTopOverlay()&&curScreen!=='home')showScreen('home');
+  syncGuard();updateNavActive();
+});
+OV.forEach(([id])=>{const e=document.getElementById(id);if(!e)return;
+  new MutationObserver(()=>{if(ovOpen(id)){if(!e._o){e._o=1;openedAt[id]=Date.now()}}else e._o=0;syncGuard();updateNavActive()}).observe(e,{attributes:true,attributeFilter:['style']});
+});
+{const _r=render;render=function(){_r();if(curScreen==='home')renderHome()}}
 
 // ── Modal scroll lock ──
 let _scrollY=0;
@@ -2975,6 +3069,33 @@ body.theme-light #bottomNav{background:rgba(255,255,255,0.97)!important;border-t
 body.theme-light .bnav-btn{color:#94a3b8!important}
 body.theme-light .bnav-btn.active{color:#2563eb!important}
 </style>
+<style id="homeCSS">
+#homeScreen{display:none;padding-bottom:130px}
+.hm-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 12px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:16px 4px 12px;border-radius:22px;background:rgba(30,41,59,0.72);border:1.5px solid rgba(148,163,184,0.1);color:#e2e8f0;transition:transform .25s,border-color .2s;cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inherit;min-width:0}
+.tile .ti{width:52px;height:52px;border-radius:16px;background:rgba(37,99,235,0.14);color:#93c5fd;display:grid;place-items:center;transition:background .2s,color .2s}
+.tile b{font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile small{font-size:11px;color:#64748b;min-height:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile:active,.tile.hit{transform:scale(.96);border-color:#14b8a6}.tile:active .ti,.tile.hit .ti{background:#10b981;color:#fff}
+body.theme-light .tile{background:#fff!important;border-color:rgba(0,0,0,0.08)!important;color:#1e293b!important}
+body.theme-light .tile small{color:#64748b!important}
+.scr-in{animation:scrIn .4s cubic-bezier(.32,.72,0,1) both}.scr-inL{animation:scrInL .4s cubic-bezier(.32,.72,0,1) both}
+@keyframes scrIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes scrInL{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+#menuOverlay{align-items:stretch!important;justify-content:flex-end!important}
+#menuOverlay .menu-sheet{max-width:none!important;width:100%!important;height:100%;border-radius:0!important;overflow-y:auto;animation:menuInR .45s cubic-bezier(.32,.72,0,1) both!important}
+@keyframes menuInR{from{transform:translateX(100%)}to{transform:none}}
+#menuOverlay .modal-handle{display:none}
+#menuOverlay [onclick="menuAction('profile')"],#menuOverlay [onclick="menuAction('transferencia')"],#menuOverlay [onclick="menuAction('settings')"]{display:none!important}
+body.nav-mode-fab #bottomNav{display:flex!important}
+#fabContainer,#fabBackdrop{display:none!important}
+.hrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:14px;background:rgba(148,163,184,0.06);border:1px solid rgba(148,163,184,0.1);margin-bottom:8px}
+.hrow b{flex:1;font-size:13px;font-weight:600;color:#e2e8f0}
+.hrow button.ar{width:32px;height:32px;border-radius:10px;background:rgba(37,99,235,0.14);color:#93c5fd;border:0;font-size:12px}.hrow button.ar:disabled{opacity:.25}
+.hsw{width:44px;height:26px;border-radius:99px;background:#1c2740;border:0;position:relative;flex-shrink:0}.hsw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#8896b3;transition:transform .25s}
+.hsw.on{background:#2563eb}.hsw.on i{transform:translateX(18px);background:#fff}
+.hseg{display:flex;background:rgba(148,163,184,0.08);border-radius:14px;padding:4px;margin-bottom:6px}.hseg button{flex:1;padding:10px;border-radius:10px;border:0;color:#94a3b8;background:none;font-weight:600;font-size:13px}.hseg .on{background:#2563eb;color:#fff}
+body.theme-light .hrow{background:#f1f5f9!important}body.theme-light .hrow b{color:#1e293b!important}
+</style>
 </head>
 <body>
 
@@ -3036,6 +3157,28 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
 </div>
 
 <!-- ══ APP ══ -->
+<div id="homeScreen">
+  <div class="glass mx-3 mt-2 rounded-2xl px-3 py-2.5 mb-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="icon-192.png" style="width:36px;height:36px;border-radius:10px;flex-shrink:0;box-shadow:0 0 12px rgba(37,99,235,0.3)"/>
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-slate-200 leading-tight truncate" id="homeDate"></p>
+          <p class="text-xs text-slate-500 leading-none mt-0.5">Olá, <span id="homeUser" class="text-blue-400 font-semibold"></span></p>
+        </div>
+      </div>
+      <button onclick="window.exportPDF()" class="btn-secondary px-2.5 py-2 rounded-xl shrink-0" title="Exportar PDF do mês" style="color:#6699CC">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-2 px-3 mb-3">
+    <div class="card-green p-3"><p class="text-green-400 text-xs font-semibold mb-0.5">✓ Pagas</p><p class="text-green-300 font-bold text-lg leading-tight" id="homePagas">R$ 0,00</p></div>
+    <div class="card-yellow p-3"><p class="text-yellow-400 text-xs font-semibold mb-0.5">⏳ Pendentes</p><p class="text-yellow-300 font-bold text-lg leading-tight" id="homePend">R$ 0,00</p></div>
+  </div>
+  <div class="hm-tiles" id="homeTiles"></div>
+</div>
+
 <div id="mainApp" style="display:none">
 
   <!-- Header -->
@@ -3055,9 +3198,6 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
       <div style="display:flex;align-items:center;gap:8px">
         <button onclick="window.exportPDF()" class="btn-secondary px-2.5 py-2 rounded-xl shrink-0" title="Exportar PDF do mês" style="color:#6699CC">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
-        </button>
-        <button onclick="openMenu()" class="btn-secondary px-2.5 py-2 rounded-xl shrink-0" title="Menu">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
         </button>
       </div>
     </div>
@@ -3107,6 +3247,7 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
   <div class="filter-chips mb-3">
     <button class="filter-btn filter-active" data-cat="all" onclick="setFilter('all')">Todas</button>
     <button class="filter-btn" data-cat="pending" onclick="setFilter('pending')">⏳ Pendentes</button>
+    <button class="filter-btn" data-cat="paid" onclick="setFilter('paid')">✓ Pagas</button>
     <button class="filter-btn" data-cat="Moradia" onclick="setFilter('Moradia')">🏠 Moradia</button>
     <button class="filter-btn" data-cat="Mercado" onclick="setFilter('Mercado')">🛒 Mercado</button>
     <button class="filter-btn" data-cat="Transporte" onclick="setFilter('Transporte')">🚗 Transporte</button>
@@ -3188,29 +3329,16 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
 
 <!-- ══ BOTTOM NAVIGATION BAR ══ -->
 <nav id="bottomNav">
-  <!-- Transações -->
-  <button class="bnav-btn active" id="bnav-transactions" onclick="bnavSelect('transactions')" title="Transações">
-    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8M12 17v4"/></svg>
-    <span class="bnav-label">Transações</span>
+  <button class="bnav-btn active" id="bnav-home" onclick="goHome()" title="Início">
+    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>
+    <span class="bnav-label">Início</span>
   </button>
-  <!-- A Receber -->
-  <button class="bnav-btn" id="bnav-areceber" onclick="bnavSelect('areceber');openAReceberModal()" title="A Receber">
-    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
-    <span class="bnav-label">A Receber</span>
-  </button>
-  <!-- Botão + central -->
   <div class="bnav-fab-wrap">
-    <button class="bnav-fab" onclick="openModal()" title="Nova despesa">
+    <button class="bnav-fab" onclick="addFromNav()" title="Nova despesa">
       <svg width="24" height="24" fill="none" stroke="white" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
     </button>
   </div>
-  <!-- Calendário -->
-  <button class="bnav-btn" id="bnav-calendar" onclick="bnavSelect('calendar');openCalendario()" title="Calendário">
-    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-    <span class="bnav-label">Calendário</span>
-  </button>
-  <!-- Mais / Menu -->
-  <button class="bnav-btn" id="bnav-menu" onclick="bnavSelect('menu');openMenu()" title="Mais">
+  <button class="bnav-btn" id="bnav-menu" onclick="toggleMais()" title="Mais">
     <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>
     <span class="bnav-label">Mais</span>
   </button>
@@ -3222,6 +3350,7 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
     <div class="modal-handle"></div>
     <!-- Header do menu -->
     <div style="display:flex;align-items:center;gap:12px;padding:4px 4px 14px;border-bottom:1px solid rgba(148,163,184,0.08)">
+      <button onclick="closeMenu()" style="background:rgba(148,163,184,0.08);border:none;color:#94a3b8;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
       <img src="icon-192.png" style="width:40px;height:40px;border-radius:12px;box-shadow:0 0 16px rgba(37,99,235,0.3)"/>
       <div>
         <p style="font-size:15px;font-weight:700;color:#e2e8f0;margin:0" class="app-name">FinancesPro</p>
@@ -3656,6 +3785,11 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
       <p style="color:#78350f;font-size:11px;margin:0">Ao abrir "Nova Despesa", o campo de vencimento será preenchido automaticamente com este dia no mês atual.</p>
     </div>
 
+    <div style="margin-bottom:16px">
+      <p style="color:#475569;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Tela inicial</p>
+      <p style="color:#64748b;font-size:11px;margin:0 0 10px">Use ▲ ▼ para mudar a ordem e a chave para esconder atalhos. Salvo na nuvem automaticamente.</p>
+      <div id="homeCfg"></div>
+    </div>
     <div style="display:flex;gap:10px">
       <button onclick="closePersonalizacaoModal()" class="btn-secondary w-full py-3 rounded-xl font-bold text-sm">Cancelar</button>
       <button onclick="savePersonalizacao()" class="btn-primary w-full py-3 rounded-xl font-bold text-sm">Salvar</button>
@@ -3669,7 +3803,7 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
     <div class="modal-handle"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
       <div style="display:flex;align-items:center;gap:10px">
-        <button onclick="closeSettingsModal();setTimeout(()=>openMenu(),50)" style="background:rgba(148,163,184,0.08);border:none;color:#94a3b8;width:32px;height:32px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center">
+        <button onclick="closeSettingsModal()" style="background:rgba(148,163,184,0.08);border:none;color:#94a3b8;width:32px;height:32px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
         <h2 style="color:#e2e8f0;font-weight:800;font-size:17px;margin:0">⚙️ Configurações adicionais</h2>
@@ -3677,6 +3811,9 @@ body.theme-light .bnav-btn.active{color:#2563eb!important}
       <button onclick="closeSettingsModal()" style="background:rgba(148,163,184,0.08);border:none;color:#64748b;width:32px;height:32px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px">×</button>
     </div>
 
+    <p style="color:#475569;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Ao abrir o app</p>
+    <div class="hseg" id="startSeg"><button id="startHome" onclick="setStart('home')">🏠 Início</button><button id="startTrans" onclick="setStart('trans')">Transações</button></div>
+    <p style="color:#64748b;font-size:11px;margin:0 0 16px">Se você confere os gastos todo dia, abrir direto em Transações economiza um toque.</p>
     <p style="color:#475569;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Sincronização</p>
     <div onclick="closeSettingsModal();setTimeout(()=>menuAction('sync'),200)" class="menu-item" style="border:1px solid rgba(148,163,184,0.08);border-radius:14px;margin-bottom:8px">
       <div class="menu-item-icon" style="background:rgba(37,99,235,0.14)">
