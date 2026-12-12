@@ -2949,12 +2949,12 @@ function renderBanner(anim){
 
 // ═══ RELATÓRIO FINANCEIRO ═══
 const RCOL=['#60a5fa','#4ade80','#f59e0b','#a78bfa','#f472b6','#34d399','#fb923c','#94a3b8'];
-let rlM='mes',rlY=curYear,rlMo=curMonth,rlA=[curYear,Math.max(0,curMonth-2)],rlB=[curYear,curMonth],rlSel=null,rlCat=null,rlAll=false,rlLim=20;
+let rlM='mes',rlY=curYear,rlMo=curMonth,rlA=[curYear,Math.max(0,curMonth-2)],rlB=[curYear,curMonth],rlSel=null,rlCat=null,rlAll=false,rlLim=20,rlSt='all';
 const mkey=(y,m)=>y+'-'+String(m+1).padStart(2,'0');
 function rlBy(){const m={};getData().forEach(i=>{if(i.isTemplate||!i.monthKey)return;(m[i.monthKey]=m[i.monthKey]||[]).push(i)});return m}
 function rlAgg(idx,by){const y=Math.floor(idx/12),m=idx%12,L=by[mkey(y,m)]||[];return{idx,y,m,L,ec:L.reduce((a,i)=>a+cents(i.valor),0),pc:L.filter(i=>i.pago).reduce((a,i)=>a+cents(i.valor),0)}}
 function rlRange(){if(rlM==='mes')return[rlY*12+rlMo,rlY*12+rlMo];if(rlM==='ano')return[rlY*12,rlY*12+11];const a=rlA[0]*12+rlA[1],b=rlB[0]*12+rlB[1];return a<=b?[a,b]:[b,a]}
-window.openRel=function(){rlY=curYear;rlMo=curMonth;rlSel=null;rlCat=null;rlAll=false;rlLim=20;gid('relOverlay').style.display='flex';lockBody();renderRel()}
+window.openRel=function(){rlY=curYear;rlMo=curMonth;rlSel=null;rlCat=null;rlAll=false;rlLim=20;rlSt='all';gid('relOverlay').style.display='flex';lockBody();renderRel()}
 window.closeRel=function(){gid('relOverlay').style.display='none';unlockBody()}
 window.rlSet=function(k,v){
  if(k==='m')rlM=v;else if(k==='mo')rlMo=+v;else if(k==='y')rlY=+v;else if(k==='a0')rlA[0]=+v;else if(k==='a1')rlA[1]=+v;else if(k==='b0')rlB[0]=+v;else if(k==='b1')rlB[1]=+v;
@@ -2962,6 +2962,7 @@ window.rlSet=function(k,v){
 }
 window.rlSelM=function(i){rlSel=i;rlLim=20;renderRel()}
 window.rlCatTap=function(c){rlCat=rlCat===c?null:c;rlLim=20;renderRel()}
+window.rlStSet=function(k){rlSt=k;rlLim=20;renderRel()}
 window.rlAllSet=function(b){rlAll=b;rlLim=20;renderRel()}
 window.rlMore=function(){rlLim+=20;renderRel()}
 function renderRel(){
@@ -2986,11 +2987,14 @@ function renderRel(){
  const cats=Object.entries(cx).sort((x,y)=>y[1]-x[1]);if(rlCat&&!cx[rlCat])rlCat=null;
  let acc=0;const stops=cats.map(([c,v],k)=>{const s0=acc/ec*100;acc+=v;return `${RCOL[k%RCOL.length]} ${s0}% ${acc/ec*100}%`}).join(',');
  gid('rlCat').innerHTML=ec?`<div class="xdn" style="background:conic-gradient(${stops})"><div class="xdc"><div><b>${mc(ec)}</b><br>despesas</div></div></div>`+cats.map(([c,v],k)=>`<button class="xcr${rlCat===c?' on':''}" onclick="rlCatTap('${esc(c).replace(/'/g,'')}')"><span style="background:${RCOL[k%RCOL.length]}"></span><b>${CATS[c]||'💸'} ${esc(c)}</b><em>${fixS(new Q(BigInt(v)*100n,BigInt(ec)),1)}%</em><i>${mc(v)}</i></button>`).join(''):'<div class="xemp">Sem despesas no período</div>';
- const L=[];(rlAll?A:[S]).forEach(m=>m.L.forEach(i=>{if(i.pago&&(!rlCat||(i.categoria||'Outros')===rlCat))L.push(i)}));
- L.sort((x,y)=>(y.vencimento||y.data||'')>(x.vencimento||x.data||'')?1:-1);
- gid('rlHt').textContent=`Despesas pagas · ${L.length}`;
- gid('rlChips').innerHTML=`<div class="xch"><button class="xc${!rlAll?' on':''}" onclick="rlAllSet(false)">${MONTHS[S.m].slice(0,3)}/${String(S.y).slice(2)}</button><button class="xc${rlAll?' on':''}" onclick="rlAllSet(true)">Todo o período</button>${rlCat?`<button class="xc on" onclick="rlCatTap('${esc(rlCat).replace(/'/g,'')}')">${esc(rlCat)} ✕</button>`:''}</div>`;
- gid('rlList').innerHTML=(L.slice(0,rlLim).map(i=>`<div class="xcd" onclick="closeRel();setTimeout(()=>openDetail('${i.id}'),80)" style="display:flex;align-items:center;gap:12px;cursor:pointer"><div style="width:38px;height:38px;border-radius:12px;background:rgba(148,163,184,.1);display:grid;place-items:center;font-size:19px">${CATS[i.categoria]||'💸'}</div><div style="flex:1;min-width:0"><b style="font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomeBase(i.nome))}</b><small style="color:var(--xmu);font-size:11px">${esc(i.cartaoNome||i.categoria||'')} · ${fmtDate(i.vencimento||i.data)}</small></div><div style="text-align:right"><b style="font-size:14px">${fmt(i.valor)}</b><small style="display:block;color:#4ade80;font-size:11px">✓ Pago</small></div></div>`).join('')+(L.length>rlLim?`<button class="xlc" style="color:#60a5fa" onclick="rlMore()">Mostrar mais (${L.length-rlLim})</button>`:''))||'<div class="xemp">Nenhuma despesa paga neste filtro</div>';
+ const tdy=todayLocal(),dk=i=>i.vencimento||i.data||'';
+ const stOf=i=>i.pago?'g':(dk(i)<tdy?'l':'p');
+ const L=[];(rlAll?A:[S]).forEach(m=>m.L.forEach(i=>{if((!rlCat||(i.categoria||'Outros')===rlCat)&&(rlSt==='all'||(rlSt==='g'?i.pago:!i.pago)))L.push(i)}));
+ L.sort((x,y)=>rlAll?(dk(y)>dk(x)?1:-1):(dk(x)>dk(y)?1:-1));
+ gid('rlHt').textContent=`Despesas · ${L.length}`;
+ gid('rlChips').innerHTML=`<div class="xch"><button class="xc${!rlAll?' on':''}" onclick="rlAllSet(false)">${MONTHS[S.m].slice(0,3)}/${String(S.y).slice(2)}</button><button class="xc${rlAll?' on':''}" onclick="rlAllSet(true)">Todo o período</button>${rlCat?`<button class="xc on" onclick="rlCatTap('${esc(rlCat).replace(/'/g,'')}')">${esc(rlCat)} ✕</button>`:''}</div><div class="xch">${[['all','Todas'],['g','✓ Pagas'],['p','⏳ Pendentes']].map(([k,l])=>`<button class="xc${rlSt===k?' on':''}" onclick="rlStSet('${k}')">${l}</button>`).join('')}</div>`;
+ const CLR={g:'34,197,94',p:'251,191,36',l:'239,68,68'},LB={g:'✓ Pago',p:'Pendente',l:'Atrasada'};
+ gid('rlList').innerHTML=L.length?`<div class="xcd" style="padding:2px 14px">`+L.slice(0,rlLim).map(i=>{const k=stOf(i),c=CLR[k];return `<div class="xlr" onclick="closeRel();setTimeout(()=>openDetail('${i.id}'),80)"><div style="width:36px;height:36px;border-radius:11px;background:rgba(148,163,184,.1);display:grid;place-items:center;font-size:18px;flex-shrink:0">${CATS[i.categoria]||'💸'}</div><div style="flex:1;min-width:0"><b style="font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomeBase(i.nome))}</b><small style="color:var(--xmu);font-size:11px">${esc(i.cartaoNome||i.categoria||'')} · ${fmtDate(dk(i))}</small></div><div style="text-align:right;flex-shrink:0"><b style="font-size:14px;display:block">${fmt(i.valor)}</b><span class="xpill" style="color:rgb(${c});background:rgba(${c},.13);border:1px solid rgba(${c},.35)">${LB[k]}</span></div></div>`}).join('')+`</div>`+(L.length>rlLim?`<button class="xlc" style="color:#60a5fa" onclick="rlMore()">Mostrar mais (${L.length-rlLim})</button>`:''):'<div class="xemp">Nenhuma despesa neste filtro</div>';
 }
 
 // ── Modal scroll lock ──
@@ -3369,8 +3373,8 @@ body.nav-mode-fab #bottomNav{display:flex!important}
 body.theme-light .hrow{background:#f1f5f9!important}body.theme-light .hrow b{color:#1e293b!important}
 </style>
 <style id="p2CSS">
-.xov{position:fixed;inset:0;z-index:110;background:var(--xbg);color:var(--xtx);display:none;flex-direction:column;overflow:hidden;--xbg:#050a0f;--xtx:#e2e8f0;--xmu:#64748b;--xcd:rgba(30,41,59,.72);--xbd:rgba(148,163,184,.12);--xac:#2563eb}
-body.theme-light .xov{--xbg:#f0f4f8;--xtx:#0f172a;--xcd:#fff;--xbd:rgba(0,0,0,.1)}
+.xov{position:fixed;inset:0;z-index:110;background:var(--xbg);color:var(--xtx);display:none;flex-direction:column;overflow:hidden;--xbg:#050a0f;--xtx:#e2e8f0;--xmu:#64748b;--xcd:rgba(30,41,59,.72);--xbd:rgba(148,163,184,.12);--xac:#2563eb;--xhole:#17202f}
+body.theme-light .xov{--xbg:#f0f4f8;--xtx:#0f172a;--xcd:#fff;--xbd:rgba(0,0,0,.1);--xhole:#fff}
 .xov[style*="flex"]{animation:menuInR .45s cubic-bezier(.32,.72,0,1) both}
 .xtop{display:flex;align-items:center;gap:12px;padding:max(env(safe-area-inset-top,16px),16px) 16px 12px;flex-shrink:0}
 .xtop h2{font-size:19px;font-weight:800;margin:0;flex:1;letter-spacing:-.3px}
@@ -3417,7 +3421,7 @@ body.theme-light .xov{--xbg:#f0f4f8;--xtx:#0f172a;--xcd:#fff;--xbd:rgba(0,0,0,.1
 #xcf{position:fixed;left:24px;right:24px;top:50%;transform:translateY(-50%);z-index:130;background:#0f1522;border:1px solid rgba(148,163,184,.15);border-radius:22px;padding:22px;display:none;color:#e2e8f0}
 #xcf h3{font-size:18px;margin:0 0 8px}#xcf p{color:#94a3b8;font-size:14px;line-height:1.5;margin:0 0 18px}
 #xcf .r{display:flex;gap:10px}#xcf button{flex:1;padding:13px;border-radius:14px;background:#1a2438;color:#e2e8f0;border:0;font-weight:600}#xcf button.rd{background:#dc2626;color:#fff}
-.xdn{width:160px;height:160px;border-radius:50%;margin:4px auto 14px;position:relative}.xdn::after{content:'';position:absolute;inset:34px;border-radius:50%;background:var(--xcd)}
+.xdn{width:160px;height:160px;border-radius:50%;margin:4px auto 14px;position:relative}.xdn::after{content:'';position:absolute;inset:34px;border-radius:50%;background:var(--xhole)}
 .xdc{position:absolute;inset:0;display:grid;place-items:center;z-index:1;text-align:center;font-size:11px;color:var(--xmu)}.xdc b{font-size:13px;color:var(--xtx)}
 .xcr{display:flex;align-items:center;gap:10px;width:100%;padding:10px 6px;border:0;border-bottom:1px solid var(--xbd);text-align:left;font-size:14px;border-radius:10px;background:none;color:inherit}
 .xcr span{width:10px;height:10px;border-radius:50%;flex-shrink:0}.xcr b{flex:1;font-weight:500}.xcr em{font-style:normal;color:var(--xmu);font-size:12px}.xcr i{font-style:normal;font-weight:600}.xcr.on{background:rgba(37,99,235,.15)}
@@ -3426,6 +3430,8 @@ body.theme-light .xov{--xbg:#f0f4f8;--xtx:#0f172a;--xcd:#fff;--xbd:rgba(0,0,0,.1
 .xgb{display:flex;align-items:flex-end;justify-content:center;height:calc(100% - 16px);width:100%}
 .xstk{width:70%;min-width:14px;max-width:28px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 1px 1px;overflow:hidden}.xstk i{display:block;width:100%}
 .xlg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--xmu);margin:10px 2px 0}.xlg span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--c)}
+.xlr{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--xbd);cursor:pointer}.xlr:last-child{border-bottom:0}
+.xpill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;display:inline-block;margin-top:4px}
 .xsw{width:46px;height:28px;border-radius:99px;background:#1c2740;border:0;position:relative;flex-shrink:0}.xsw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8896b3;transition:transform .3s}.xsw.on{background:var(--xac)}.xsw.on i{transform:translateX(18px);background:#fff}
 </style>
 </head>
