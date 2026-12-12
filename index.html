@@ -2741,7 +2741,7 @@ window.addEventListener('popstate',()=>{
 OV.forEach(([id])=>{const e=document.getElementById(id);if(!e)return;
   new MutationObserver(()=>{if(ovOpen(id)){if(!e._o){e._o=1;openedAt[id]=Date.now()}}else e._o=0;syncGuard();updateNavActive()}).observe(e,{attributes:true,attributeFilter:['style']});
 });
-{const _r=render;render=function(){_r();if(curScreen==='home')renderHome()}}
+{const _r=render;render=function(){_r();if(curScreen==='home')renderHome();if(ovOpen('relOverlay'))renderRel()}}
 
 // ═══ FASE 2: motor de cálculo exato ═══
 /*FX*/
@@ -2906,6 +2906,8 @@ function saveNotas(a){localStorage.setItem('fpro_notas',JSON.stringify(a));local
 let ntF='ativas',neId=null;
 const fdt=iso=>{const d=new Date(iso);return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 const fd2=r=>r.split('-').reverse().join('/');
+const pdt=iso=>new Date(iso).toLocaleDateString('pt-BR');
+const isoL=iso=>{const d=new Date(iso);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 window.openNotas=function(){gid('notasOverlay').style.display='flex';lockBody();renderNotas()}
 window.closeNotas=function(){gid('notasOverlay').style.display='none';unlockBody()}
 window.setNtF=function(k){ntF=k;renderNotas()}
@@ -2990,11 +2992,12 @@ function renderRel(){
  const tdy=todayLocal(),dk=i=>i.vencimento||i.data||'';
  const stOf=i=>i.pago?'g':(dk(i)<tdy?'l':'p');
  const L=[];(rlAll?A:[S]).forEach(m=>m.L.forEach(i=>{if((!rlCat||(i.categoria||'Outros')===rlCat)&&(rlSt==='all'||(rlSt==='g'?i.pago:!i.pago)))L.push(i)}));
- L.sort((x,y)=>rlAll?(dk(y)>dk(x)?1:-1):(dk(x)>dk(y)?1:-1));
+ const sk=i=>i.pago&&i.dataPagamento?isoL(i.dataPagamento):dk(i);
+ L.sort((x,y)=>rlAll?(sk(y)>sk(x)?1:-1):(sk(x)>sk(y)?1:-1));
  gid('rlHt').textContent=`Despesas · ${L.length}`;
  gid('rlChips').innerHTML=`<div class="xch"><button class="xc${!rlAll?' on':''}" onclick="rlAllSet(false)">${MONTHS[S.m].slice(0,3)}/${String(S.y).slice(2)}</button><button class="xc${rlAll?' on':''}" onclick="rlAllSet(true)">Todo o período</button>${rlCat?`<button class="xc on" onclick="rlCatTap('${esc(rlCat).replace(/'/g,'')}')">${esc(rlCat)} ✕</button>`:''}</div><div class="xch">${[['all','Todas'],['g','✓ Pagas'],['p','⏳ Pendentes']].map(([k,l])=>`<button class="xc${rlSt===k?' on':''}" onclick="rlStSet('${k}')">${l}</button>`).join('')}</div>`;
  const CLR={g:'34,197,94',p:'251,191,36',l:'239,68,68'},LB={g:'✓ Pago',p:'Pendente',l:'Atrasada'};
- gid('rlList').innerHTML=L.length?`<div class="xcd" style="padding:2px 14px">`+L.slice(0,rlLim).map(i=>{const k=stOf(i),c=CLR[k];return `<div class="xlr" onclick="closeRel();setTimeout(()=>openDetail('${i.id}'),80)"><div style="width:36px;height:36px;border-radius:11px;background:rgba(148,163,184,.1);display:grid;place-items:center;font-size:18px;flex-shrink:0">${CATS[i.categoria]||'💸'}</div><div style="flex:1;min-width:0"><b style="font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomeBase(i.nome))}</b><small style="color:var(--xmu);font-size:11px">${esc(i.cartaoNome||i.categoria||'')} · ${fmtDate(dk(i))}</small></div><div style="text-align:right;flex-shrink:0"><b style="font-size:14px;display:block">${fmt(i.valor)}</b><span class="xpill" style="color:rgb(${c});background:rgba(${c},.13);border:1px solid rgba(${c},.35)">${LB[k]}</span></div></div>`}).join('')+`</div>`+(L.length>rlLim?`<button class="xlc" style="color:#60a5fa" onclick="rlMore()">Mostrar mais (${L.length-rlLim})</button>`:''):'<div class="xemp">Nenhuma despesa neste filtro</div>';
+ gid('rlList').innerHTML=L.length?`<div class="xcd" style="padding:2px 14px">`+L.slice(0,rlLim).map(i=>{const k=stOf(i),c=CLR[k];return `<div class="xlr" onclick="openDetail('${i.id}')"><div style="width:36px;height:36px;border-radius:11px;background:rgba(148,163,184,.1);display:grid;place-items:center;font-size:18px;flex-shrink:0">${CATS[i.categoria]||'💸'}</div><div style="flex:1;min-width:0"><b style="font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomeBase(i.nome))}</b><small style="color:var(--xmu);font-size:11px">${esc(i.cartaoNome||i.categoria||'')} · ${i.pago?(i.dataPagamento?'Pago em '+pdt(i.dataPagamento):'Pago · data não registrada'):'Venc. '+fmtDate(dk(i))}</small></div><div style="text-align:right;flex-shrink:0"><b style="font-size:14px;display:block">${fmt(i.valor)}</b><span class="xpill" style="color:rgb(${c});background:rgba(${c},.13);border:1px solid rgba(${c},.35)">${LB[k]}</span></div></div>`}).join('')+`</div>`+(L.length>rlLim?`<button class="xlc" style="color:#60a5fa" onclick="rlMore()">Mostrar mais (${L.length-rlLim})</button>`:''):'<div class="xemp">Nenhuma despesa neste filtro</div>';
 }
 
 // ── Modal scroll lock ──
@@ -3431,6 +3434,7 @@ body.theme-light .xov{--xbg:#f0f4f8;--xtx:#0f172a;--xcd:#fff;--xbd:rgba(0,0,0,.1
 .xstk{width:70%;min-width:14px;max-width:28px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 1px 1px;overflow:hidden}.xstk i{display:block;width:100%}
 .xlg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--xmu);margin:10px 2px 0}.xlg span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--c)}
 .xlr{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--xbd);cursor:pointer}.xlr:last-child{border-bottom:0}
+#detailOverlay{z-index:125}#modalOverlay{z-index:126}
 .xpill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;display:inline-block;margin-top:4px}
 .xsw{width:46px;height:28px;border-radius:99px;background:#1c2740;border:0;position:relative;flex-shrink:0}.xsw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8896b3;transition:transform .3s}.xsw.on{background:var(--xac)}.xsw.on i{transform:translateX(18px);background:#fff}
 </style>
